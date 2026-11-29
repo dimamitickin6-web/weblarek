@@ -1,14 +1,19 @@
 import { ICardActions } from '../../types';
-import { categoryMap, CDN_URL } from '../../utils/constants';
+import { categoryMap } from '../../utils/constants';
 import { ensureElement } from '../../utils/utils';
 import { Card, ICard } from './Card';
 
+export interface IImageData {
+    src: string;
+    alt: string;
+}
+
 export interface ICardCatalog extends ICard {
-    image: string;
+    image: IImageData;
     category: string;
 }
 
-export class CardCatalog extends Card<ICardCatalog> {
+export class CardCatalog<T extends ICardCatalog = ICardCatalog> extends Card<T> {
     protected imageElement: HTMLImageElement;
     protected categoryElement: HTMLElement;
 
@@ -23,9 +28,8 @@ export class CardCatalog extends Card<ICardCatalog> {
         }
     }
 
-    set image(value: string) {
-        const imagePath = value.replace(/\.svg$/i, '.png');
-        this.setImage(this.imageElement, `${CDN_URL}${imagePath}`, this.titleElement.textContent || '');
+    set image(value: IImageData) {
+        this.setImage(this.imageElement, value.src, value.alt);
     }
 
     set category(value: string) {

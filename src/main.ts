@@ -1,13 +1,13 @@
-// @ts-ignore: стили подключаются через сборщик Vite
 import './scss/styles.scss';
-import { Api } from './components/base/Api';
 import { EventEmitter } from './components/base/Events';
 import { API_URL, CDN_URL } from './utils/constants';
 import { Products } from './components/Models/Products';
 import { Cart } from './components/Models/Cart';
 import { Buyer } from './components/Models/Buyer';
 import { LarekApi } from './components/Communication/LarekApi';
+import { Api } from './components/base/Api';
 import { Page } from './components/View/Page';
+import { Header } from './components/View/Header';
 import { Modal } from './components/View/Modal';
 import { Basket } from './components/View/Basket';
 import { CardCatalog } from './components/View/CardCatalog';
@@ -29,8 +29,9 @@ const productsModel = new Products(events);
 const cartModel = new Cart(events);
 const buyerModel = new Buyer(events);
 
-// 3. Создание глобальных элементов представления (передаем events в Page)
-const page = new Page(ensureElement<HTMLElement>('.page'), events);
+// 3. Создание глобальных элементов представления
+const page = new Page(ensureElement<HTMLElement>('.page'));
+const header = new Header(events, ensureElement<HTMLElement>('.header'));
 const modal = new Modal(ensureElement<HTMLElement>('#modal-container'));
 
 // Шаблоны компонентов
@@ -42,24 +43,28 @@ const orderTemplate = ensureElement<HTMLTemplateElement>('#order');
 const contactsTemplate = ensureElement<HTMLTemplateElement>('#contacts');
 const successTemplate = ensureElement<HTMLTemplateElement>('#success');
 
-// Переиспользуемые экземпляры представлений модальных окон
+// Переиспользуемые экземпляры представлений
 const basketView = new Basket(events, cloneTemplate(basketTemplate));
 const orderForm = new FormOrder(events, cloneTemplate(orderTemplate));
 const contactsForm = new FormContacts(events, cloneTemplate(contactsTemplate));
+const cardPreview = new CardPreview(cloneTemplate(previewCardTemplate), events);
+const success = new Success(cloneTemplate(successTemplate), {
+    onClick: () => modal.close(),
+});
 
 // ==========================================
 // СВЯЗЫВАНИЕ МОДЕЛЕЙ И ПРЕДСТАВЛЕНИЙ (MVP)
 // ==========================================
 
 // Изменился каталог товаров -> рендерим карточки на странице
-events.on('items:changed', () => {
+events.on('products:changed', () => {
     const cards = productsModel.getItems().map((item) => {
         const card = new CardCatalog(cloneTemplate(catalogCardTemplate), {
             onClick: () => events.emit('card:select', item),
         });
         return card.render({
             title: item.title,
-            image: `${CDN_URL}${item.image}`,
+            image: { src: `${CDN_URL}${item.image}`, alt: item.title },
             category: item.category,
             price: item.price,
         });
@@ -73,23 +78,23 @@ events.on('card:select', (item: IProduct) => {
 });
 
 // Изменился товар для превью -> открываем модальное окно с подробным описанием
-events.on('preview:changed', (item: IProduct) => {
+events.on('preview:changed', () => {
+    const item = productsModel.getPreview();
     if (!item) return;
 
     const isInCart = cartModel.hasItem(item.id);
     const isPriceNull = item.price === null;
-    const cardPreview = new CardPreview(cloneTemplate(previewCardTemplate), events);
-    const previewData = {
+    const buttonText = isPriceNull ? 'Недоступно' : isInCart ? 'Удалить из корзины' : 'Купить';
+
+    modal.content = cardPreview.render({
         title: item.title,
-        image: `${CDN_URL}${item.image}`,
+        image: { src: `${CDN_URL}${item.image}`, alt: item.title },
         category: item.category,
         description: item.description,
         price: item.price,
-        buttonText: isPriceNull ? 'Не продается' : isInCart ? 'Удалить из корзины' : 'В корзину',
+        buttonText,
         buttonDisabled: isPriceNull,
-    };
-
-    modal.content = cardPreview.render(previewData);
+    });
     modal.open();
 });
 
@@ -103,16 +108,21 @@ events.on('card:action', () => {
     } else {
         cartModel.addItem(item);
     }
-    events.emit('preview:changed', item);
+    modal.close();
+});
+
+// Обработка клика по кнопке удаления товара из корзины
+events.on<{ item: IProduct }>('basket:remove-click', ({ item }) => {
+    cartModel.removeItem(item);
 });
 
 // Изменилась корзина -> обновляем счётчик в шапке, список товаров и общую стоимость
 events.on('cart:changed', () => {
-    page.counter = cartModel.getCount();
+    header.render({ counter: cartModel.getCount() });
 
     const basketItems = cartModel.getItems().map((item, index) => {
         const card = new CardBasket(cloneTemplate(basketCardTemplate), {
-            onClick: () => cartModel.removeItem(item),
+            onClick: () => events.emit('basket:remove-click', { item }),
         });
         return card.render({
             title: item.title,
@@ -121,9 +131,11 @@ events.on('cart:changed', () => {
         });
     });
 
-    basketView.items = basketItems;
-    basketView.total = cartModel.getTotalPrice();
-    basketView.buttonDisabled = cartModel.getCount() === 0;
+    basketView.render({
+        items: basketItems,
+        total: cartModel.getTotalPrice(),
+        buttonDisabled: cartModel.getCount() === 0,
+    });
 });
 
 // Открытие корзины из шапки сайта
@@ -132,15 +144,9 @@ events.on('basket:open', () => {
     modal.open();
 });
 
-// Открытие первого шага оформления заказа (способ оплаты и адрес)
+// Открытие первого шага оформления заказа
 events.on('order:open', () => {
-    buyerModel.clear();
-    modal.content = orderForm.render({
-        valid: false,
-        errors: '',
-        payment: '',
-        address: '',
-    });
+    modal.content = orderForm.render({});
     modal.open();
 });
 
@@ -155,27 +161,27 @@ events.on(/^contacts\..*?:change/, (data: { field: string; value: string }) => {
 
 // Изменение данных покупателя -> валидация модели и обновление состояния форм
 events.on('buyer:changed', () => {
+    const { payment, address, email, phone } = buyerModel.getData();
     const errors = buyerModel.validate();
-    
-    // Ошибки и валидность для Шага 1 (Оплата и адрес)
-    const orderErrors = [errors.payment, errors.address].filter(Boolean).join('; ');
-    orderForm.valid = !errors.payment && !errors.address;
-    orderForm.errors = orderErrors;
 
-    // Ошибки и валидность для Шага 2 (Контакты)
-    const contactsErrors = [errors.email, errors.phone].filter(Boolean).join('; ');
-    contactsForm.valid = !errors.email && !errors.phone;
-    contactsForm.errors = contactsErrors;
+    orderForm.render({
+        payment,
+        address,
+        valid: !errors.payment && !errors.address,
+        errors: [errors.payment, errors.address].filter(Boolean).join('; '),
+    });
+
+    contactsForm.render({
+        email,
+        phone,
+        valid: !errors.email && !errors.phone,
+        errors: [errors.email, errors.phone].filter(Boolean).join('; '),
+    });
 });
 
 // Сабмит Шага 1 -> переход на Шаг 2 (Контакты: Email и Телефон)
 events.on('order:submit', () => {
-    modal.content = contactsForm.render({
-        valid: false,
-        errors: '',
-        email: buyerModel.getData().email,
-        phone: buyerModel.getData().phone,
-    });
+    modal.content = contactsForm.render({});
 });
 
 // Сабмит Шага 2 -> отправка заказа на сервер через LarekApi
@@ -188,31 +194,21 @@ events.on('contacts:submit', () => {
     };
 
     larekApi
-        .submitOrder(orderRequest)
-        .then((result) => {
-            const success = new Success(cloneTemplate(successTemplate), {
-                onClick: () => {
-                    modal.close();
-                    cartModel.clear();
-                    buyerModel.clear();
-                },
-            });
-            success.total = result.total;
+        .postOrder(orderRequest)
+        .then(({ total }) => {
+            cartModel.clear();
+            buyerModel.clear();
+            success.total = total;
             modal.content = success.render({});
         })
-        .catch((err) => {
-            console.error('Ошибка при оформлении заказа:', err);
+        .catch((error: unknown) => {
+            console.error('Ошибка при оформлении заказа:', error);
         });
 });
 
-// Управление блокировкой прокрутки страницы при открытии/закрытии модального окна
-events.on('modal:open', () => {
-    page.locked = true;
-});
-
-events.on('modal:close', () => {
-    page.locked = false;
-});
+// Инициализация начального состояния моделей
+cartModel.clear();
+buyerModel.clear();
 
 // 4. Загрузка исходных данных каталога с сервера
 larekApi
