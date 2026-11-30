@@ -1,9 +1,9 @@
+import { IProduct } from '../../types';
 import { ensureElement } from '../../utils/utils';
 import { IEvents } from '../base/Events';
 import { CardCatalog, ICardCatalog } from './CardCatalog';
 
-export interface ICardPreview extends ICardCatalog {
-    description: string;
+export interface ICardPreview extends ICardCatalog, Pick<IProduct, 'description'> {
     buttonText: string;
     buttonDisabled: boolean;
 }

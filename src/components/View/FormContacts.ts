@@ -16,6 +16,10 @@ export class FormContacts extends Form<IFormContacts> {
         this.phoneInput = ensureElement<HTMLInputElement>('input[name="phone"]', this.container);
     }
 
+    protected isInputField(name: string): name is Extract<keyof IFormContacts, string> {
+        return name === 'email' || name === 'phone';
+    }
+
     set email(value: string) {
         this.emailInput.value = value;
     }

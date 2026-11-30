@@ -69,7 +69,7 @@ events.on('products:changed', () => {
             price: item.price,
         });
     });
-    page.catalog = cards;
+    page.render({ catalog: cards });
 });
 
 // Клик по карточке в каталоге -> установка превью
@@ -86,16 +86,17 @@ events.on('preview:changed', () => {
     const isPriceNull = item.price === null;
     const buttonText = isPriceNull ? 'Недоступно' : isInCart ? 'Удалить из корзины' : 'Купить';
 
-    modal.content = cardPreview.render({
-        title: item.title,
-        image: { src: `${CDN_URL}${item.image}`, alt: item.title },
-        category: item.category,
-        description: item.description,
-        price: item.price,
-        buttonText,
-        buttonDisabled: isPriceNull,
+    modal.render({
+        content: cardPreview.render({
+            title: item.title,
+            image: { src: `${CDN_URL}${item.image}`, alt: item.title },
+            category: item.category,
+            description: item.description,
+            price: item.price,
+            buttonText,
+            buttonDisabled: isPriceNull,
+        }),
     });
-    modal.open();
 });
 
 // Клик по кнопке действия в превью (добавить / удалить из корзины)
@@ -140,14 +141,12 @@ events.on('cart:changed', () => {
 
 // Открытие корзины из шапки сайта
 events.on('basket:open', () => {
-    modal.content = basketView.render({});
-    modal.open();
+    modal.render({ content: basketView.render({}) });
 });
 
 // Открытие первого шага оформления заказа
 events.on('order:open', () => {
-    modal.content = orderForm.render({});
-    modal.open();
+    modal.render({ content: orderForm.render({}) });
 });
 
 // Изменение полей на любом из шагов форм
@@ -181,7 +180,7 @@ events.on('buyer:changed', () => {
 
 // Сабмит Шага 1 -> переход на Шаг 2 (Контакты: Email и Телефон)
 events.on('order:submit', () => {
-    modal.content = contactsForm.render({});
+    modal.render({ content: contactsForm.render({}) });
 });
 
 // Сабмит Шага 2 -> отправка заказа на сервер через LarekApi
@@ -199,7 +198,7 @@ events.on('contacts:submit', () => {
             cartModel.clear();
             buyerModel.clear();
             success.total = total;
-            modal.content = success.render({});
+            modal.render({ content: success.render({}) });
         })
         .catch((error: unknown) => {
             console.error('Ошибка при оформлении заказа:', error);

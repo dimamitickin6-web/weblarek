@@ -18,11 +18,9 @@ export abstract class Form<T> extends Component<IFormState & T> {
         this.errorsElement = ensureElement<HTMLElement>('.form__errors', this.container);
 
         this.container.addEventListener('input', (event: Event) => {
-            const target = event.target as HTMLInputElement;
-            if (target && target.name) {
-                const field = target.name as keyof T;
-                const value = target.value;
-                this.onInputChange(field, value);
+            const target = event.target;
+            if (target instanceof HTMLInputElement && this.isInputField(target.name)) {
+                this.onInputChange(target.name, target.value);
             }
         });
 
@@ -31,6 +29,8 @@ export abstract class Form<T> extends Component<IFormState & T> {
             this.events.emit(`${this.container.name}:submit`);
         });
     }
+
+    protected abstract isInputField(name: string): name is Extract<keyof T, string>;
 
     protected onInputChange(field: keyof T, value: string): void {
         this.events.emit(`${this.container.name}.${String(field)}:change`, {

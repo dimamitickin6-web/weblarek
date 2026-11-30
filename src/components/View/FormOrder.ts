@@ -26,6 +26,10 @@ export class FormOrder extends Form<IFormOrder> {
         });
     }
 
+    protected isInputField(name: string): name is Extract<keyof IFormOrder, string> {
+        return name === 'payment' || name === 'address';
+    }
+
     set payment(value: string) {
         this.cardButton.classList.toggle('button_alt-active', value === 'card');
         this.cashButton.classList.toggle('button_alt-active', value === 'cash');

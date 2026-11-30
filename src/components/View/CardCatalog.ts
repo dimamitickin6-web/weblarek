@@ -1,16 +1,10 @@
-import { ICardActions } from '../../types';
+import { ICardActions, IImageData, IProduct } from '../../types';
 import { categoryMap } from '../../utils/constants';
 import { ensureElement } from '../../utils/utils';
 import { Card, ICard } from './Card';
 
-export interface IImageData {
-    src: string;
-    alt: string;
-}
-
-export interface ICardCatalog extends ICard {
+export interface ICardCatalog extends ICard, Pick<IProduct, 'category'> {
     image: IImageData;
-    category: string;
 }
 
 export class CardCatalog<T extends ICardCatalog = ICardCatalog> extends Card<T> {
